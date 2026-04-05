@@ -4,63 +4,50 @@ from mininet.cli import CLI
 from mininet.log import setLogLevel
 from mininet.link import TCLink
 
-def smart_city():
+def smart_city_v2():
     net = Mininet(
         controller=RemoteController,
         switch=OVSSwitch,
         link=TCLink
     )
 
-    # Add remote Ryu controller
-    net.addController('c0',
-                      controller=RemoteController,
-                      ip='127.0.0.1',
-                      port=6633)
+    print("*** Kontrolcü Ekleniyor (Ryu) ***")
+    net.addController('c0', controller=RemoteController, ip='127.0.0.1', port=6633)
     
-    # Core switch
+    # 1. Core Layer
     core = net.addSwitch('s1')
 
-    # Zone switches
-    traffic_sw  = net.addSwitch('s2')
-    safety_sw   = net.addSwitch('s3')
-    utility_sw  = net.addSwitch('s4')
-    health_sw   = net.addSwitch('s5')
+    # 2. Zone Switches (Aggregation Layer)
+    zones = {
+        'Traffic':  {'sw': net.addSwitch('s2'), 'bw': 15, 'delay': '5ms',  'hosts': 15},
+        'Safety':   {'sw': net.addSwitch('s3'), 'bw': 30, 'delay': '2ms',  'hosts': 10},
+        'Utility':  {'sw': net.addSwitch('s4'), 'bw': 5,  'delay': '12ms', 'hosts': 20},
+        'Health':   {'sw': net.addSwitch('s5'), 'bw': 100, 'delay': '1ms', 'hosts': 10}
+    }
 
-    # Connect zones to core
-    net.addLink(core, traffic_sw)
-    net.addLink(core, safety_sw)
-    net.addLink(core, utility_sw)
-    net.addLink(core, health_sw)
-    
-    # Traffic zone hosts
-    h1 = net.addHost('h1', ip='10.1.0.1/24')  # Traffic camera
-    h2 = net.addHost('h2', ip='10.1.0.2/24')  # Traffic light
-    net.addLink(h1, traffic_sw, bw=10, delay='5ms')
-    net.addLink(h2, traffic_sw, bw=10, delay='5ms')
+    # Connect Zones to Core
+    for zone_name, data in zones.items():
+        net.addLink(core, data['sw'], bw=100) # Omurga bağlantısı geniş bant
 
-    # Safety zone hosts
-    h3 = net.addHost('h3', ip='10.2.0.1/24')  # Surveillance
-    h4 = net.addHost('h4', ip='10.2.0.2/24')  # Emergency unit
-    net.addLink(h3, safety_sw, bw=20, delay='2ms')
-    net.addLink(h4, safety_sw, bw=20, delay='2ms')
+    # 3. Host Generation (Dinamik)
+    host_count = 0
+    for zone_name, data in zones.items():
+        print(f"*** {zone_name} Bölgesi Oluşturuluyor: {data['hosts']} cihaz ekleniyor...")
+        for i in range(data['hosts']):
+            # Benzersiz IP ve isim
+            h_name = f'h{host_count}'
+            ip_addr = f'10.0.{list(zones.keys()).index(zone_name)+1}.{i+1}/24'
+            
+            host = net.addHost(h_name, ip=ip_addr)
+            # Bölgeye özel bant genişliği ve gecikme parametreleri
+            net.addLink(host, data['sw'], bw=data['bw'], delay=data['delay'])
+            host_count += 1
 
-    # Utility zone hosts
-    h5 = net.addHost('h5', ip='10.3.0.1/24')  # Smart meter
-    h6 = net.addHost('h6', ip='10.3.0.2/24')  # Water sensor
-    net.addLink(h5, utility_sw, bw=5, delay='10ms')
-    net.addLink(h6, utility_sw, bw=5, delay='10ms')
-
-    # Healthcare zone hosts
-    h7 = net.addHost('h7', ip='10.4.0.1/24')  # Hospital
-    h8 = net.addHost('h8', ip='10.4.0.2/24')  # Ambulance
-    net.addLink(h7, health_sw, bw=50, delay='1ms')
-    net.addLink(h8, health_sw, bw=50, delay='1ms')
-
-    print("*** Smart City Network ***")
+    print(f"*** Toplam {host_count} Host ile Şehir Ağı Başlatılıyor... ***")
     net.start()
     CLI(net)
     net.stop()
 
 if __name__ == '__main__':
     setLogLevel('info')
-    smart_city()
+    smart_city_v2()
